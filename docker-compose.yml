@@ -1,0 +1,23 @@
+services:
+  booking:
+    build: .
+    container_name: booking-mvp
+    restart: unless-stopped
+    ports:
+      - "${BOOKING_BIND:-0.0.0.0}:${BOOKING_PORT:-18474}:3000"
+    environment:
+      TZ: ${TZ:-UTC}
+      # Для показа встроенная имитация внешней системы включена; в рабочей установке задайте MOCK_WEBHOOK=off.
+      MOCK_WEBHOOK: ${MOCK_WEBHOOK:-on}
+      # Сервис за обратным прокси: адрес клиента берётся из заголовка.
+      TRUST_PROXY: ${TRUST_PROXY:-}
+    volumes:
+      - booking-data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+volumes:
+  booking-data:

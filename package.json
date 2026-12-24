@@ -1,0 +1,12 @@
+{
+  "name": "booking-mvp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Прототип сервиса онлайн-записи для сервисного бизнеса",
+  "scripts": {
+    "setup": "npm --prefix server install && npm --prefix web install",
+    "build": "npm --prefix web run build && npm --prefix server run build",
+    "start": "npm --prefix server start",
+    "test": "npm --prefix server test"
+  }
+}
