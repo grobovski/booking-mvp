@@ -32,6 +32,7 @@ export function VenueCalendar({ slug, user, onLogin, onBooked, go, header, booki
   useEffect(() => void loadMine(), [loadMine]);
   const own = (bookings ?? (user ? loaded : [])).filter((b) => b.slug === slug && b.status === 'active' && !b.isPast).sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
   const mine = new Set(own.map((b) => `${b.date} ${b.time}`));
+  const ownDays = new Set(own.map((b) => b.date));
 
   const load = useCallback(async () => {
     try {
@@ -131,7 +132,7 @@ export function VenueCalendar({ slug, user, onLogin, onBooked, go, header, booki
 
       <div className="booking">
         <div className="panel">
-          <div className="calhead"><h2>{title}</h2><span className="legend"><i className="dot free" /> есть время <i className="dot none" /> нет</span></div>
+          <div className="calhead"><h2>{title}</h2><span className="legend"><i className="dot free" /> есть время <i className="dot none" /> нет{ownDays.size > 0 && <><i className="dot own" /> вы записаны</>}</span></div>
           <div className="month">
             {WEEKDAYS_SHORT.slice(1).map((w) => <span key={w} className="wd">{w}</span>)}
             {cells.map((c) => {
@@ -139,9 +140,10 @@ export function VenueCalendar({ slug, user, onLogin, onBooked, go, header, booki
               if (!d) return <span key={c} className="cell out">{dayNumber(c)}</span>;
               const free = d.slots.filter((s) => s.free > 0).length;
               return (
-                <button key={c} className={`day ${c === date ? 'active' : ''}`} disabled={!free} onClick={() => { setDate(c); setPicked(null); }} title={free ? `${free} своб.` : d.closed ? 'закрыто' : d.slots.length ? 'нет мест' : 'нет записи'}>
+                <button key={c} className={`day ${c === date ? 'active' : ''} ${ownDays.has(c) ? 'own' : ''}`} disabled={!free && !ownDays.has(c)} onClick={() => { setDate(c); setPicked(null); }} title={ownDays.has(c) ? 'Вы записаны на этот день' : free ? `${free} своб.` : d.closed ? 'закрыто' : d.slots.length ? 'нет мест' : 'нет записи'}>
+                  {ownDays.has(c) && <i className="ownmark" aria-label="вы записаны" />}
                   <b>{dayNumber(c)}</b>
-                  <span className="small">{free ? `${free} своб.` : d.closed ? 'закрыто' : '—'}</span>
+                  <span className="small">{free ? `${free} своб.` : d.closed ? 'закрыто' : ownDays.has(c) ? 'мест нет' : '—'}</span>
                 </button>
               );
             })}
