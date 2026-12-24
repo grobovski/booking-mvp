@@ -10,7 +10,7 @@ const formatLine = (c: Calendar) =>
  * Календарь площадки с записью: сетка дней, время выбранного дня, подтверждение.
  * Один и тот же блок работает на странице по ссылке и в кабинете клиента.
  */
-export function VenueCalendar({ slug, user, onLogin, onBooked, go, header, mine }: { slug: string; mine?: Set<string>; user: User | null; onLogin?: (u: User) => void; onBooked?: () => void; go: (path: string) => void; header?: boolean }) {
+export function VenueCalendar({ slug, user, onLogin, onBooked, go, header, bookings }: { slug: string; bookings?: MyBooking[]; user: User | null; onLogin?: (u: User) => void; onBooked?: () => void; go: (path: string) => void; header?: boolean }) {
   const [calendar, setCalendar] = useState<Calendar | null>(null);
   const [error, setError] = useState('');
   const [date, setDate] = useState('');
@@ -22,6 +22,16 @@ export function VenueCalendar({ slug, user, onLogin, onBooked, go, header, mine 
   // На телефоне форма подтверждения и результат оказываются за краем экрана — прокручиваем к ним.
   useEffect(() => { if (picked) confirmRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [picked]);
   useEffect(() => { if (done || error) resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [done, error]);
+
+  // Записи клиента: кабинет передаёт их сам, страница по ссылке загружает после входа.
+  const [loaded, setLoaded] = useState<MyBooking[]>([]);
+  const loadMine = useCallback(async () => {
+    if (!user || bookings) return;
+    setLoaded(await api<MyBooking[]>('GET', '/me/bookings').catch(() => []));
+  }, [user, bookings]);
+  useEffect(() => void loadMine(), [loadMine]);
+  const own = (bookings ?? (user ? loaded : [])).filter((b) => b.slug === slug && b.status === 'active' && !b.isPast).sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+  const mine = new Set(own.map((b) => `${b.date} ${b.time}`));
 
   const load = useCallback(async () => {
     try {
@@ -49,7 +59,21 @@ export function VenueCalendar({ slug, user, onLogin, onBooked, go, header, mine 
     } finally {
       setBusy(false);
       void load();
+      void loadMine();
     }
+  };
+  const cancel = async (b: MyBooking) => {
+    if (!confirm(`Отменить запись ${formatDate(b.date)} в ${b.time}?`)) return;
+    setError('');
+    setDone(null);
+    try {
+      await api('DELETE', `/me/bookings/${b.id}`);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    onBooked?.();
+    void load();
+    void loadMine();
   };
 
   if (!calendar) return <div className="panel">{error ? <p className="error">{error}</p> : <p className="muted">Загрузка расписания…</p>}</div>;
@@ -92,6 +116,19 @@ export function VenueCalendar({ slug, user, onLogin, onBooked, go, header, mine 
       )}
       {error && <div className="banner fail"><p className="error">{error}</p></div>}
 
+      {own.length > 0 && (
+        <div className="ownlist" data-testid="own-bookings">
+          <h3>{own.length === 1 ? 'Ваша запись здесь' : 'Ваши записи здесь'}</h3>
+          {own.map((b) => (
+            <div key={b.id} className="ownrow">
+              <span className="datetile"><b>{dayNumber(b.date)}</b><span>{monthShort(b.date)}</span></span>
+              <span className="grow"><b>{WEEKDAYS[weekdayOf(b.date)]}, {b.time}–{endTime(b.time, b.durationMinutes)}</b>{b.createdBy === 'admin' && <span className="muted small"> записал администратор</span>}</span>
+              {b.canCancel ? <button className="danger" onClick={() => void cancel(b)}>Отменить</button> : <span className="muted small">срок отмены истёк</span>}
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="booking">
         <div className="panel">
           <div className="calhead"><h2>{title}</h2><span className="legend"><i className="dot free" /> есть время <i className="dot none" /> нет</span></div>
@@ -119,16 +156,16 @@ export function VenueCalendar({ slug, user, onLogin, onBooked, go, header, mine 
               <div className="slots">
                 {day.slots.map((s) => {
                   // Время, на которое клиент уже записан на этой площадке.
-                  const own = mine?.has(`${slug} ${day.date} ${s.time}`);
+                  const taken = mine.has(`${day.date} ${s.time}`);
                   return (
                   <button
                     key={s.time}
-                    className={`slot ${own ? 'mine' : ''} ${picked?.date === day.date && picked.time === s.time ? 'active' : ''}`}
-                    disabled={s.free === 0 || own}
+                    className={`slot ${taken ? 'mine' : ''} ${picked?.date === day.date && picked.time === s.time ? 'active' : ''}`}
+                    disabled={s.free === 0 || taken}
                     onClick={() => { setPicked({ date: day.date, time: s.time }); setDone(null); setError(''); }}
                   >
                     <b>{s.time}</b>
-                    <span className="small">{own ? 'вы записаны' : s.free === 0 ? (group ? 'мест нет' : 'занято') : group && calendar.showSpots ? `свободно ${s.free} из ${s.capacity}` : 'свободно'}</span>
+                    <span className="small">{taken ? 'вы записаны' : s.free === 0 ? (group ? 'мест нет' : 'занято') : group && calendar.showSpots ? `свободно ${s.free} из ${s.capacity}` : 'свободно'}</span>
                   </button>
                   );
                 })}
@@ -206,7 +243,6 @@ export function MyBookings({ user, go, onSeen }: { user: User; go: (path: string
   if (!items) return <div className="panel">{error || 'Загрузка…'}</div>;
   const upcoming = items.filter((b) => b.status === 'active' && !b.isPast).reverse();
   const rest = items.filter((b) => b.status !== 'active' || b.isPast);
-  const mine = new Set(upcoming.map((b) => `${b.slug} ${b.date} ${b.time}`));
 
   const ticket = (b: MyBooking) => (
     <div key={b.id} className={`ticket ${b.status === 'cancelled' || b.isPast ? 'dim' : ''}`}>
@@ -259,7 +295,7 @@ export function MyBookings({ user, go, onSeen }: { user: User; go: (path: string
           </div>
         )}
         {venues.length === 1 && <p className="venueone"><span className="avatar">{initials(venues[0].name)}</span><b>{venues[0].name}</b>{venues[0].organizationName !== venues[0].name && <span className="muted">{venues[0].organizationName}</span>}</p>}
-        {venue && <VenueCalendar key={venue} slug={venue} user={user} mine={mine} go={go} onBooked={() => void load()} />}
+        {venue && <VenueCalendar key={venue} slug={venue} user={user} bookings={items} go={go} onBooked={() => void load()} />}
       </section>
 
       {rest.length > 0 && (
