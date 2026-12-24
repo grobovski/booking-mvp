@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AdminPanel } from './Admin';
-import { api, Role, token, User } from './api';
+import { api, initials, Role, token, User } from './api';
 import { BookingPage, MyBookings } from './Client';
 import { Login } from './Login';
 
@@ -46,46 +46,52 @@ export function App() {
 
   const slug = path.match(/^\/c\/([a-z0-9]+)/)?.[1];
   let page;
-  if (!ready) page = <div className="card">Загрузка…</div>;
+  if (!ready) page = <div className="panel">Загрузка…</div>;
   else if (slug) page = <BookingPage slug={slug} user={client?.user ?? null} onLogin={() => void refresh('client')} go={go} />;
-  else if (path === '/my') page = client ? <MyBookings go={go} onSeen={() => void refresh('client')} /> : <ClientLogin onDone={() => refresh('client')} />;
+  else if (path === '/my') page = client ? <MyBookings user={client.user} go={go} onSeen={() => void refresh('client')} /> : <ClientLogin onDone={() => refresh('client')} />;
   else if (path === '/admin') page = admin?.hasOrganization ? <AdminPanel /> : <AdminRegister me={admin} onDone={() => refresh('admin')} />;
   else page = <Home go={go} />;
 
   return (
-    <>
+    <div className={`shell ${area === 'admin' && admin?.hasOrganization ? 'wide' : ''}`}>
       <header>
-        <button className="brand" onClick={() => go('/')}>Онлайн-запись</button>
+        <button className="brand" onClick={() => go('/')}><span className="logo" aria-hidden="true" />Онлайн-запись</button>
         <nav>
-          {area === 'admin' && <span className="badge pending">Кабинет администратора</span>}
-          {area === 'client' && client && path !== '/my' && <button className="link" onClick={() => go('/my')}>Мои записи{client.unseenCancellations > 0 && <span className="badge failed" data-testid="unseen"> отмена: {client.unseenCancellations}</span>}</button>}
+          {area === 'admin' && <span className="rolebadge">Кабинет администратора</span>}
+          {area === 'client' && client && path !== '/my' && <button className="navlink" onClick={() => go('/my')}>Мои записи{client.unseenCancellations > 0 && <span className="badge failed" data-testid="unseen"> отмена: {client.unseenCancellations}</span>}</button>}
           {me ? (
             <>
-              <span className="muted">{me.user.firstName} {me.user.lastName}</span>
-              <button className="link" onClick={() => void logout()}>Выйти</button>
+              <span className="who"><span className="avatar">{initials(me.user.firstName, me.user.lastName)}</span><span className="whoname">{me.user.firstName} {me.user.lastName}</span></span>
+              <button className="navlink" onClick={() => void logout()}>Выйти</button>
             </>
           ) : (
-            !slug && path !== '/' && <button className="link" onClick={() => go('/')}>На главную</button>
+            !slug && path !== '/' && <button className="navlink" onClick={() => go('/')}>На главную</button>
           )}
         </nav>
       </header>
       <main>{page}</main>
-    </>
+    </div>
   );
 }
 
 function Home({ go }: { go: (p: string) => void }) {
   return (
     <div className="home">
-      <div className="card">
-        <h2>Администратору</h2>
-        <p className="muted">Зарегистрируйтесь, настройте расписание и получите ссылку, по которой клиенты записываются сами.</p>
-        <button className="primary" onClick={() => go('/admin')}>Создать расписание или войти</button>
+      <div className="hero">
+        <h1>Расписание и запись клиентов по одной ссылке</h1>
+        <p>Настройте рабочие дни и время, отправьте ссылку — клиенты сами выбирают свободное время и подтверждают запись по телефону.</p>
       </div>
-      <div className="card">
-        <h2>Клиенту</h2>
-        <p className="muted">Чтобы записаться, откройте ссылку от администратора. Здесь — все ваши записи и их отмена.</p>
-        <button onClick={() => go('/my')}>Мои записи</button>
+      <div className="paths">
+        <div className="panel">
+          <h2>Администратору</h2>
+          <p className="muted">Зарегистрируйтесь, настройте расписание и получите ссылку, по которой клиенты записываются сами.</p>
+          <button className="primary" onClick={() => go('/admin')}>Создать расписание или войти</button>
+        </div>
+        <div className="panel">
+          <h2>Клиенту</h2>
+          <p className="muted">Чтобы записаться, откройте ссылку от администратора. В кабинете — ваши записи, их отмена и календари ваших площадок.</p>
+          <button onClick={() => go('/my')}>Мои записи</button>
+        </div>
       </div>
     </div>
   );
@@ -93,7 +99,7 @@ function Home({ go }: { go: (p: string) => void }) {
 
 function ClientLogin({ onDone }: { onDone: () => Promise<void> }) {
   return (
-    <div className="card narrowcard">
+    <div className="panel narrowcard">
       <h1>Мои записи</h1>
       <p className="muted">Войдите по номеру телефона, который указывали при записи.</p>
       <Login role="client" submitLabel="Войти" onDone={onDone} />
@@ -121,7 +127,7 @@ function AdminRegister({ me, onDone }: { me: Me | null; onDone: () => Promise<vo
     </label>
   );
   return (
-    <div className="card narrowcard">
+    <div className="panel narrowcard">
       <h1>Кабинет администратора</h1>
       {me ? (
         <div className="form">

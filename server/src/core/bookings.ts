@@ -179,6 +179,26 @@ export class Bookings {
     });
   }
 
+  /** Клиент открыл ссылку площадки: запоминаем её, чтобы показать календарь в его кабинете. */
+  rememberVenue(clientId: number, resourceId: number): void {
+    this.db.prepare(`insert or ignore into client_venue (client_id, resource_id, added_at) values (?, ?, ?)`).run(clientId, resourceId, this.clock().toISOString());
+  }
+
+  /**
+   * Площадки клиента: те, чью ссылку он открывал, и те, где у него есть записи (в том числе сделанные администратором).
+   * Общего каталога нет: чужие площадки без ссылки клиент не видит.
+   */
+  venuesFor(clientId: number): { slug: string; name: string; organizationName: string }[] {
+    return this.db
+      .prepare(
+        `select r.slug, r.name, o.name as organizationName
+         from resource r join organization o on o.id = r.organization_id
+         where r.is_active = 1 and (r.id in (select resource_id from client_venue where client_id = ?) or r.id in (select resource_id from booking where client_id = ?))
+         order by (select max(b.created_at) from booking b where b.resource_id = r.id and b.client_id = ?) desc, r.name`,
+      )
+      .all(clientId, clientId, clientId) as { slug: string; name: string; organizationName: string }[];
+  }
+
   /** Сколько отмен администратором клиент ещё не видел: по этому числу интерфейс показывает уведомление. */
   unseenCancellations(clientId: number): number {
     return (this.db.prepare(`select count(*) as n from booking where client_id = ? and cancelled_by = 'admin' and cancel_seen_at is null`).get(clientId) as { n: number }).n;

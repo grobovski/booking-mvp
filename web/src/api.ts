@@ -59,6 +59,7 @@ export interface Resource {
 export interface Overview { organization: { id: number; name: string; timezone: string; webhookUrl: string; webhookSecret: string }; resources: Resource[]; mockWebhook: boolean }
 export interface Calendar { name: string; organizationName: string; slug: string; format: 'individual' | 'group'; capacity: number | null; showSpots: boolean; slotMinutes: number; timezone: string; days: Day[] }
 export interface MyBooking { id: number; date: string; time: string; status: 'active' | 'cancelled'; cancelledBy: string | null; resourceName: string; organizationName: string; slug: string; timezone: string; durationMinutes: number; canCancel: boolean; isPast: boolean; unseenCancellation: boolean; createdBy: 'client' | 'admin' }
+export interface Venue { slug: string; name: string; organizationName: string }
 export interface AdminBooking { id: number; date: string; time: string; status: 'active' | 'cancelled'; cancelledBy: string | null; createdBy: 'client' | 'admin'; firstName: string; lastName: string; phone: string; isPast: boolean }
 export interface Delivery { id: number; event: string; url: string; status: 'pending' | 'delivered' | 'failed'; attempts: number; responseCode: number | null; lastError: string | null; createdAt: string; deliveredAt: string | null; payload: string }
 export interface InboxItem { id: number; receivedAt: string; deliveryId: string | null; event: string | null; signatureOk: boolean; payload: string }
@@ -73,3 +74,10 @@ export const endTime = (time: string, minutes: number) => {
   return `${String(Math.floor(t / 60) % 24).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
 };
 export const formatStamp = (iso: string) => new Date(iso).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const MONTHS_NOM = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+const MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+export const monthName = (date: string) => `${MONTHS_NOM[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}`;
+export const monthShort = (date: string) => MONTHS_SHORT[Number(date.slice(5, 7)) - 1];
+export const dayNumber = (date: string) => Number(date.slice(8));
+export const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+export const initials = (a: string, b = '') => `${a.trim()[0] ?? ''}${b.trim()[0] ?? ''}`.toUpperCase();

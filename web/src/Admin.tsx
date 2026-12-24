@@ -42,63 +42,80 @@ export function AdminPanel() {
     }
   };
 
-  if (!data) return <div className="card">{error || 'Загрузка…'}</div>;
+  if (!data) return <div className="panel">{error || 'Загрузка…'}</div>;
   const resource = data.resources.find((r) => r.id === resourceId) ?? data.resources[0];
   const link = `${location.origin}/c/${resource.slug}`;
 
   return (
-    <>
-      <div className="card">
-        <h1>{data.organization.name}</h1>
-        <div className="row wrap">
-          <span className="muted">Помещение:</span>
+    <div className="admin">
+      <aside className="side">
+        <h1 className="org">{data.organization.name}</h1>
+        <p className="sidelabel">Помещения</p>
+        <div className="venuelist">
           {data.resources.map((r) => (
-            <button key={r.id} className={`chip ${r.id === resource.id ? 'active' : ''}`} onClick={() => setResourceId(r.id)}>{r.name}</button>
+            <button key={r.id} className={`chip ${r.id === resource.id ? 'active' : ''}`} onClick={() => setResourceId(r.id)}>
+              <span className={`dot ${r.isActive ? 'free' : 'draft'}`} title={r.isActive ? 'Запись открыта' : 'Черновик'} />
+              <span className="grow">{r.name}</span>
+            </button>
           ))}
-          {!adding && <button className="link" onClick={() => setAdding(true)}>+ добавить помещение</button>}
         </div>
+        {!adding && <button className="link addvenue" onClick={() => setAdding(true)}>+ Добавить помещение</button>}
         {adding && (
-          <form className="row wrap addform" onSubmit={addResource}>
-            <input name="resourceName" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Название, например «Малый зал»" autoFocus />
-            <button className="primary" disabled={!newName.trim()}>Добавить</button>
-            <button type="button" className="link" onClick={() => setAdding(false)}>Отмена</button>
+          <form className="addform" onSubmit={addResource}>
+            <input name="resourceName" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Например, «Малый зал»" autoFocus />
+            <div className="row">
+              <button className="primary" disabled={!newName.trim()}>Добавить</button>
+              <button type="button" className="link" onClick={() => setAdding(false)}>Отмена</button>
+            </div>
           </form>
         )}
-        {resource.isActive ? (
-          <>
-            <div className="linkbox">
-              <span className="muted">Ссылка для записи клиентов:</span>
-              <a href={link} target="_blank" rel="noreferrer" data-testid="public-link">{link}</a>
-              <CopyButton text={link} />
+      </aside>
+
+      <div className="content">
+        <div className="panel venuecard">
+          <div className="row wrap">
+            <span className="avatar big">{resource.name.trim()[0]?.toUpperCase()}</span>
+            <div className="grow">
+              <h2 className="venuename">{resource.name}</h2>
+              <p className="muted">{resource.format === 'group' ? `Групповая запись, до ${resource.capacity} человек` : 'Индивидуальная запись'}, {resource.slotMinutes} минут</p>
             </div>
-            <p className="muted small">Отправьте ссылку клиентам: они выберут время и запишутся сами.</p>
-          </>
-        ) : (
-          <div className="linkbox" data-testid="draft-note">
-            <b>Осталось проверить расписание.</b>
-            <span>Ниже заготовка: будни с 10:00 до 19:00. Поправьте её и нажмите «Сохранить и получить ссылку» — после этого клиенты смогут записываться.</span>
+            <span className={`badge ${resource.isActive ? 'delivered' : 'pending'}`}>{resource.isActive ? 'Запись открыта' : 'Черновик'}</span>
           </div>
-        )}
-        {error && <p className="error">{error}</p>}
-      </div>
+          {resource.isActive ? (
+            <div className="linkbox">
+              <span className="muted small">Ссылка для записи клиентов</span>
+              <div className="row wrap">
+                <a href={link} target="_blank" rel="noreferrer" data-testid="public-link">{link}</a>
+                <CopyButton text={link} />
+              </div>
+            </div>
+          ) : (
+            <div className="linkbox draft" data-testid="draft-note">
+              <b>Осталось проверить расписание.</b>
+              <span>Ниже заготовка: будни с 10:00 до 19:00. Поправьте её и нажмите «Сохранить и получить ссылку» — после этого клиенты смогут записываться.</span>
+            </div>
+          )}
+          {error && <p className="error">{error}</p>}
+        </div>
 
-      <div className="tabs">
-        {([['schedule', 'Расписание'], ['bookings', 'Записи'], ['webhooks', 'Webhook']] as [Tab, string][]).map(([id, label]) => (
-          <button key={id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>{label}</button>
-        ))}
-      </div>
+        <div className="tabs">
+          {([['schedule', 'Расписание'], ['bookings', 'Записи'], ['webhooks', 'Webhook']] as [Tab, string][]).map(([id, label]) => (
+            <button key={id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>{label}</button>
+          ))}
+        </div>
 
-      {tab === 'schedule' && <ScheduleForm key={resource.id} data={data} resource={resource} onSaved={setData} />}
-      {tab === 'bookings' && <BookingsTab key={resource.id} resource={resource} />}
-      {tab === 'webhooks' && <WebhooksTab data={data} />}
-    </>
+        {tab === 'schedule' && <ScheduleForm key={resource.id} data={data} resource={resource} onSaved={setData} />}
+        {tab === 'bookings' && <BookingsTab key={resource.id} resource={resource} />}
+        {tab === 'webhooks' && <WebhooksTab data={data} />}
+      </div>
+    </div>
   );
 }
 
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <button className="link" onClick={() => void navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}>
+    <button className="copy" onClick={() => void navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}>
       {copied ? 'Скопировано' : 'Скопировать'}
     </button>
   );
@@ -141,15 +158,16 @@ function ScheduleForm({ data, resource, onSaved }: { data: Overview; resource: R
   };
 
   return (
-    <form className="card form" onSubmit={save}>
+    <form className="form stack" onSubmit={save}>
+      <section className="panel form">
       <h2>Формат записи</h2>
       <label>
         Название
         <input name="name" value={name} onChange={(e) => setName(e.target.value)} required />
       </label>
-      <div className="row wrap">
-        <label className="radio"><input type="radio" name="format" checked={format === 'individual'} onChange={() => setFormat('individual')} /> Индивидуальная — один клиент на время</label>
-        <label className="radio"><input type="radio" name="format" checked={format === 'group'} onChange={() => setFormat('group')} /> Групповая — несколько клиентов на время</label>
+      <div className="options">
+        <label className={`option ${format === 'individual' ? 'on' : ''}`}><input type="radio" name="format" checked={format === 'individual'} onChange={() => setFormat('individual')} /><span><b>Индивидуальная</b><span className="muted small">один клиент на время</span></span></label>
+        <label className={`option ${format === 'group' ? 'on' : ''}`}><input type="radio" name="format" checked={format === 'group'} onChange={() => setFormat('group')} /><span><b>Групповая</b><span className="muted small">несколько клиентов на время</span></span></label>
       </div>
       {format === 'group' && (
         <label className="narrow">
@@ -157,15 +175,17 @@ function ScheduleForm({ data, resource, onSaved }: { data: Overview; resource: R
           <input name="capacity" type="number" min={2} max={500} value={capacity} onChange={(e) => setCapacity(Number(e.target.value))} />
         </label>
       )}
-      <p className="muted">Длительность одной записи — 60 минут.</p>
+      <p className="muted small">Длительность одной записи — 60 минут.</p>
+      </section>
 
+      <section className="panel form">
       <h2>Рабочие дни и время</h2>
       <div className="week">
         {[1, 2, 3, 4, 5, 6, 7].map((w) => (
-          <div key={w} className="weekrow">
-            <label className="radio"><input type="checkbox" name={`day${w}`} checked={days[w].on} onChange={(e) => setDay(w, { on: e.target.checked })} /> {WEEKDAYS[w]}</label>
+          <div key={w} className={`weekrow ${days[w].on ? '' : 'off'}`}>
+            <label className="switch"><input type="checkbox" name={`day${w}`} checked={days[w].on} onChange={(e) => setDay(w, { on: e.target.checked })} /> {WEEKDAYS[w]}</label>
             {days[w].on ? (
-              <span className="row">
+              <span className="row wrap hoursrow">
                 <select name={`start${w}`} value={days[w].startTime} onChange={(e) => setDay(w, { startTime: e.target.value })} aria-label={`${WEEKDAYS[w]}: начало`}>{hours(days[w].startTime)}</select>
                 —
                 <select name={`end${w}`} value={days[w].endTime} onChange={(e) => setDay(w, { endTime: e.target.value })} aria-label={`${WEEKDAYS[w]}: конец`}>{hours(days[w].endTime)}</select>
@@ -188,13 +208,15 @@ function ScheduleForm({ data, resource, onSaved }: { data: Overview; resource: R
         ))}
       </div>
 
-      <details className="more" open={closedDates.length > 0 || resource.minLeadMinutes > 0 || resource.cancelDeadlineMinutes > 0 || resource.horizonDays !== 14}>
+      </section>
+
+      <details className="panel more" open={closedDates.length > 0 || resource.minLeadMinutes > 0 || resource.cancelDeadlineMinutes > 0 || resource.horizonDays !== 14}>
       <summary>Дополнительно: закрытые даты, сроки записи и отмены, часовой пояс, название организации</summary>
       <h2>Закрытые даты</h2>
       <p className="muted">Праздники, отпуск, ремонт: в эти дни запись закрыта, даже если день недели рабочий.</p>
       <div className="row wrap">
         {closedDates.map((d) => (
-          <span key={d} className="chip">{formatDate(d)}, {WEEKDAYS_SHORT[weekdayOf(d)]} <button type="button" className="link" aria-label={`Убрать ${d}`} onClick={() => setClosedDates(closedDates.filter((x) => x !== d))}>×</button></span>
+          <span key={d} className="tag">{formatDate(d)}, {WEEKDAYS_SHORT[weekdayOf(d)]} <button type="button" className="link" aria-label={`Убрать ${d}`} onClick={() => setClosedDates(closedDates.filter((x) => x !== d))}>×</button></span>
         ))}
         <input type="date" name="closedDate" value={newClosed} onChange={(e) => setNewClosed(e.target.value)} />
         <button type="button" disabled={!newClosed} onClick={() => { setClosedDates([...new Set([...closedDates, newClosed])].sort()); setNewClosed(''); }}>Закрыть дату</button>
@@ -229,10 +251,10 @@ function ScheduleForm({ data, resource, onSaved }: { data: Overview; resource: R
         <label className="radio"><input type="checkbox" name="showSpots" checked={showSpots} onChange={(e) => setShowSpots(e.target.checked)} /> Показывать клиентам, сколько мест осталось</label>
       )}
       </details>
-      <p className="muted">Уже созданные записи при изменении расписания сохраняются.</p>
 
       {state.error && <p className="error">{state.error}</p>}
-      <div className="row">
+      <div className="savebar">
+        <span className="muted small grow">Уже созданные записи при изменении расписания сохраняются.</span>
         <button className="primary" disabled={state.busy}>{resource.isActive ? 'Сохранить расписание' : 'Сохранить и получить ссылку'}</button>
         {state.saved && <span className="ok" data-testid="saved">Сохранено</span>}
       </div>
@@ -259,40 +281,45 @@ function BookingsTab({ resource }: { resource: Resource }) {
     void load();
   };
 
-  if (!data) return <div className="card">{error || 'Загрузка…'}</div>;
+  if (!data) return <div className="panel">{error || 'Загрузка…'}</div>;
   const active = data.bookings.filter((b) => b.status === 'active' && !b.isPast);
   const q = query.trim().toLowerCase();
   const shown = (showAll ? data.bookings : active).filter((b) => !q || `${b.firstName} ${b.lastName} ${b.phone}`.toLowerCase().includes(q));
   const groups = new Map<string, AdminBooking[]>();
   for (const b of shown) groups.set(`${b.date} ${b.time}`, [...(groups.get(`${b.date} ${b.time}`) ?? []), b]);
+  const today = active.filter((b) => b.date === data.days[0]?.date).length;
   const freeSlots = data.days.reduce((n, d) => n + d.slots.filter((s) => s.free > 0).length, 0);
 
   return (
-    <div className="card">
-      <div className="row wrap">
+    <div className="stack">
+      <div className="stats">
+        <div className="stat"><b>{active.length}</b><span>предстоящих записей</span></div>
+        <div className="stat"><b>{today}</b><span>записей сегодня</span></div>
+        <div className="stat"><b>{freeSlots}</b><span>свободных слотов</span></div>
+      </div>
+    <div className="panel">
+      <div className="row wrap toolbar">
         <h2 className="grow">Записи</h2>
-        <span className="muted">Предстоящих записей: <b>{active.length}</b> · свободных слотов: <b>{freeSlots}</b></span>
-        <label className="radio"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> показать прошедшие и отменённые</label>
+        <label className="radio small"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> показать прошедшие и отменённые</label>
         <button onClick={() => void load()}>Обновить</button>
-      </div>
-      <div className="row wrap">
         {!adding && <button className="primary" onClick={() => setAdding(true)}>+ Записать клиента</button>}
-        {data.bookings.length > 5 && <input name="search" className="grow" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Поиск по имени или телефону" />}
       </div>
+      {data.bookings.length > 5 && <input name="search" className="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Поиск по имени или телефону" />}
       {adding && <AdminBookingForm resource={resource} onClose={() => setAdding(false)} onDone={() => { setAdding(false); void load(); }} />}
       {error && <p className="error">{error}</p>}
       {shown.length === 0 && <p className="muted">{q ? 'Ничего не найдено.' : 'Записей пока нет. Отправьте клиентам ссылку для записи.'}</p>}
       {[...groups.entries()].map(([key, list]) => (
         <div key={key} className="group">
           <h3>
-            {formatDate(list[0].date)}, {WEEKDAYS_SHORT[weekdayOf(list[0].date)]} · {list[0].time}
+            <span className="timechip">{list[0].time}</span>
+            {formatDate(list[0].date)}, {WEEKDAYS_SHORT[weekdayOf(list[0].date)]}
             <span className="muted"> — занято {list.filter((b) => b.status === 'active').length} из {resource.capacity}</span>
           </h3>
           <table>
             <tbody>
               {list.map((b) => (
                 <tr key={b.id} className={b.status === 'cancelled' || b.isPast ? 'dim' : ''}>
-                  <td>{b.firstName} {b.lastName}</td>
+                  <td><b>{b.firstName} {b.lastName}</b></td>
                   <td>{b.phone}</td>
                   <td>{b.status === 'cancelled' ? (b.cancelledBy === 'admin' ? 'Отменена вами' : 'Отменена клиентом') : b.isPast ? 'Прошла' : 'Активна'}{b.createdBy === 'admin' && <span className="muted small"> · записана вами</span>}</td>
                   <td className="right">{b.status === 'active' && !b.isPast && <button className="danger" onClick={() => void cancel(b)}>Отменить</button>}</td>
@@ -302,6 +329,7 @@ function BookingsTab({ resource }: { resource: Resource }) {
           </table>
         </div>
       ))}
+    </div>
     </div>
   );
 }
@@ -414,7 +442,7 @@ function WebhooksTab({ data }: { data: Overview }) {
 
   return (
     <>
-      <form className="card form" onSubmit={save}>
+      <form className="panel form" onSubmit={save}>
         <h2>Куда отправлять уведомления</h2>
         <p className="muted">При каждой новой записи и отмене сервис отправляет POST-запрос с данными записи. {data.mockWebhook ? 'Если адрес не указан, запросы уходят во встроенную имитацию внешней системы — её журнал ниже.' : 'Пока адрес не указан, уведомления не отправляются.'}</p>
         <label>
@@ -429,7 +457,7 @@ function WebhooksTab({ data }: { data: Overview }) {
         </div>
       </form>
 
-      <div className="card">
+      <div className="panel">
         <div className="row"><h2 className="grow">Журнал отправок</h2><button onClick={() => void load()}>Обновить</button></div>
         {deliveries.length === 0 && <p className="muted">Отправок пока нет: они появятся после первой записи.</p>}
         {deliveries.length > 0 && (
@@ -456,7 +484,7 @@ function WebhooksTab({ data }: { data: Overview }) {
       </div>
 
       {data.mockWebhook && (
-      <div className="card">
+      <div className="panel">
         <h2>Что получила внешняя система (имитация)</h2>
         {inbox.length === 0 && <p className="muted">Пока ничего не получено.</p>}
         {inbox.length > 0 && (

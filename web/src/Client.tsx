@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, Calendar, endTime, formatDate, MyBooking, User, WEEKDAYS, WEEKDAYS_SHORT } from './api';
+import { addDays, api, Calendar, dayNumber, endTime, formatDate, initials, monthName, monthShort, MyBooking, User, Venue, WEEKDAYS, WEEKDAYS_SHORT, weekdayOf } from './api';
 import { Login } from './Login';
 
 const cityOf = (timezone: string) => timezone.split('/').pop()!.replace(/_/g, ' ');
+const formatLine = (c: Calendar) =>
+  c.format === 'group' ? (c.capacity ? `Групповая запись, до ${c.capacity} человек` : 'Групповая запись') : 'Индивидуальная запись';
 
-/** Страница записи по уникальной ссылке помещения. */
-export function BookingPage({ slug, user, onLogin, go }: { slug: string; user: User | null; onLogin: (u: User) => void; go: (path: string) => void }) {
+/**
+ * Календарь площадки с записью: сетка дней, время выбранного дня, подтверждение.
+ * Один и тот же блок работает на странице по ссылке и в кабинете клиента.
+ */
+export function VenueCalendar({ slug, user, onLogin, onBooked, go, header, mine }: { slug: string; mine?: Set<string>; user: User | null; onLogin?: (u: User) => void; onBooked?: () => void; go: (path: string) => void; header?: boolean }) {
   const [calendar, setCalendar] = useState<Calendar | null>(null);
   const [error, setError] = useState('');
   const [date, setDate] = useState('');
@@ -16,7 +21,7 @@ export function BookingPage({ slug, user, onLogin, go }: { slug: string; user: U
   const resultRef = useRef<HTMLDivElement>(null);
   // На телефоне форма подтверждения и результат оказываются за краем экрана — прокручиваем к ним.
   useEffect(() => { if (picked) confirmRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [picked]);
-  useEffect(() => { if (done || error) resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [done, error]);
+  useEffect(() => { if (done || error) resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [done, error]);
 
   const load = useCallback(async () => {
     try {
@@ -37,6 +42,7 @@ export function BookingPage({ slug, user, onLogin, go }: { slug: string; user: U
       await api('POST', `/public/resources/${slug}/bookings`, picked);
       setDone(picked);
       setPicked(null);
+      onBooked?.();
     } catch (e) {
       setError((e as Error).message);
       setPicked(null);
@@ -46,93 +52,128 @@ export function BookingPage({ slug, user, onLogin, go }: { slug: string; user: U
     }
   };
 
-  if (!calendar) return <div className="card">{error ? <p className="error">{error}</p> : 'Загрузка…'}</div>;
+  if (!calendar) return <div className="panel">{error ? <p className="error">{error}</p> : <p className="muted">Загрузка расписания…</p>}</div>;
   const day = calendar.days.find((d) => d.date === date);
   const group = calendar.format === 'group';
+  const first = calendar.days[0]?.date;
+  const last = calendar.days[calendar.days.length - 1]?.date;
+  // Сетка недель: от понедельника первой недели до воскресенья последней.
+  const cells: string[] = [];
+  if (first && last) for (let d = addDays(first, 1 - weekdayOf(first)); d <= addDays(last, 7 - weekdayOf(last)); d = addDays(d, 1)) cells.push(d);
+  const byDate = new Map(calendar.days.map((d) => [d.date, d]));
+  const title = first && last ? (monthName(first) === monthName(last) ? monthName(first) : `${monthName(first)} — ${monthName(last).toLowerCase()}`) : '';
 
   return (
-    <>
-      <div className="card">
-        <h1>{calendar.name}</h1>
-        <p className="muted">
-          {calendar.organizationName !== calendar.name && <>{calendar.organizationName} · </>}
-          {group ? (calendar.capacity ? `Групповая запись, до ${calendar.capacity} человек` : 'Групповая запись') : 'Индивидуальная запись'} · {calendar.slotMinutes} минут · время местное ({cityOf(calendar.timezone)})
-        </p>
+    <div className="venue">
+      {header && (
+        <div className="venuehead">
+          <span className="avatar big">{initials(calendar.name)}</span>
+          <div>
+            <h1>{calendar.name}</h1>
+            <p className="muted">{calendar.organizationName !== calendar.name && <>{calendar.organizationName}, </>}{formatLine(calendar).toLowerCase()}</p>
+          </div>
+        </div>
+      )}
+      <div className="facts">
+        {!header && <span>{formatLine(calendar)}</span>}
+        <span>Длительность {calendar.slotMinutes} минут</span>
+        <span>Время местное: {cityOf(calendar.timezone)}</span>
       </div>
 
       <div ref={resultRef} />
       {done && (
-        <div className="card success" data-testid="booked">
+        <div className="banner success" data-testid="booked">
           <b>Вы записаны: {formatDate(done.date)}, {done.time}–{endTime(done.time, calendar.slotMinutes)}</b>
           <div className="row">
-            <button className="link" onClick={() => go('/my')}>Мои записи</button>
-            <button className="link" onClick={() => setDone(null)}>Записаться ещё</button>
+            {header && <button className="link" onClick={() => go('/my')}>Мои записи</button>}
+            <button className="link" onClick={() => setDone(null)}>{header ? 'Записаться ещё' : 'Понятно'}</button>
           </div>
         </div>
       )}
-      {error && <div className="card"><p className="error">{error}</p></div>}
+      {error && <div className="banner fail"><p className="error">{error}</p></div>}
 
-      <div className="card">
-        <h2>Выберите день</h2>
-        <div className="days">
-          {calendar.days.map((d) => {
-            const free = d.slots.filter((s) => s.free > 0).length;
-            return (
-              <button key={d.date} className={`day ${d.date === date ? 'active' : ''}`} disabled={!free} onClick={() => { setDate(d.date); setPicked(null); }}>
-                <span className="muted">{WEEKDAYS_SHORT[d.weekday]}</span>
-                <b>{formatDate(d.date)}</b>
-                <span className="muted small">{free ? `${free} своб.` : d.closed ? 'закрыто' : d.slots.length ? 'нет мест' : 'нет записи'}</span>
-              </button>
-            );
-          })}
+      <div className="booking">
+        <div className="panel">
+          <div className="calhead"><h2>{title}</h2><span className="legend"><i className="dot free" /> есть время <i className="dot none" /> нет</span></div>
+          <div className="month">
+            {WEEKDAYS_SHORT.slice(1).map((w) => <span key={w} className="wd">{w}</span>)}
+            {cells.map((c) => {
+              const d = byDate.get(c);
+              if (!d) return <span key={c} className="cell out">{dayNumber(c)}</span>;
+              const free = d.slots.filter((s) => s.free > 0).length;
+              return (
+                <button key={c} className={`day ${c === date ? 'active' : ''}`} disabled={!free} onClick={() => { setDate(c); setPicked(null); }} title={free ? `${free} своб.` : d.closed ? 'закрыто' : d.slots.length ? 'нет мест' : 'нет записи'}>
+                  <b>{dayNumber(c)}</b>
+                  <span className="small">{free ? `${free} своб.` : d.closed ? 'закрыто' : '—'}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        {day && (
-          <>
-            <h2>{WEEKDAYS[day.weekday]}, {formatDate(day.date)}</h2>
-            {day.slots.length === 0 && <p className="muted">На этот день записи нет.</p>}
-            <div className="slots">
-              {day.slots.map((s) => (
-                <button
-                  key={s.time}
-                  className={`slot ${picked?.date === day.date && picked.time === s.time ? 'active' : ''}`}
-                  disabled={s.free === 0}
-                  onClick={() => { setPicked({ date: day.date, time: s.time }); setDone(null); setError(''); }}
-                >
-                  <b>{s.time}</b>
-                  <span className="small">{s.free === 0 ? (group ? 'мест нет' : 'занято') : group && calendar.showSpots ? `свободно ${s.free} из ${s.capacity}` : 'свободно'}</span>
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-      </div>
+        <div className="panel">
+          {day && (
+            <>
+              <h2>{WEEKDAYS[day.weekday]}, {formatDate(day.date)}</h2>
+              {day.slots.length === 0 && <p className="muted">На этот день записи нет. Выберите другой день в календаре.</p>}
+              <div className="slots">
+                {day.slots.map((s) => {
+                  // Время, на которое клиент уже записан на этой площадке.
+                  const own = mine?.has(`${slug} ${day.date} ${s.time}`);
+                  return (
+                  <button
+                    key={s.time}
+                    className={`slot ${own ? 'mine' : ''} ${picked?.date === day.date && picked.time === s.time ? 'active' : ''}`}
+                    disabled={s.free === 0 || own}
+                    onClick={() => { setPicked({ date: day.date, time: s.time }); setDone(null); setError(''); }}
+                  >
+                    <b>{s.time}</b>
+                    <span className="small">{own ? 'вы записаны' : s.free === 0 ? (group ? 'мест нет' : 'занято') : group && calendar.showSpots ? `свободно ${s.free} из ${s.capacity}` : 'свободно'}</span>
+                  </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
 
-      {picked && (
-        <div className="card" data-testid="confirm" ref={confirmRef}>
-          <h2>Запись на {formatDate(picked.date)}, {picked.time}–{endTime(picked.time, calendar.slotMinutes)}</h2>
-          {user ? (
-            <div className="row">
-              <span>{user.firstName} {user.lastName}, {user.phone}</span>
-              <button className="primary" disabled={busy} onClick={() => void book()}>Записаться</button>
+          {picked && (
+            <div className="confirm" data-testid="confirm" ref={confirmRef}>
+              <h3>{calendar.name}: {formatDate(picked.date)}, {picked.time}–{endTime(picked.time, calendar.slotMinutes)}</h3>
+              {user ? (
+                <div className="row wrap">
+                  <span className="grow">{user.firstName} {user.lastName}, {user.phone}</span>
+                  <button className="primary" disabled={busy} onClick={() => void book()}>Записаться</button>
+                </div>
+              ) : (
+                <Login role="client" submitLabel="Подтвердить и записаться" onDone={async (u) => { onLogin?.(u); await book(); }} />
+              )}
             </div>
-          ) : (
-            <Login role="client" submitLabel="Подтвердить и записаться" onDone={async (u) => { onLogin(u); await book(); }} />
           )}
         </div>
-      )}
-    </>
+      </div>
+    </div>
   );
 }
 
-/** Кабинет клиента: все его записи, в том числе к разным администраторам. */
-export function MyBookings({ go, onSeen }: { go: (path: string) => void; onSeen: () => void }) {
+/** Страница записи по уникальной ссылке помещения. */
+export function BookingPage({ slug, user, onLogin, go }: { slug: string; user: User | null; onLogin: (u: User) => void; go: (path: string) => void }) {
+  return <VenueCalendar slug={slug} user={user} onLogin={onLogin} go={go} header />;
+}
+
+const statusOf = (b: MyBooking) =>
+  b.status === 'cancelled' ? (b.cancelledBy === 'admin' ? 'Отменена администратором' : 'Отменена вами') : b.isPast ? 'Прошла' : b.createdBy === 'admin' ? 'Активна · записал администратор' : 'Активна';
+
+/** Кабинет клиента: его записи к разным администраторам и календари площадок, куда он может записаться. */
+export function MyBookings({ user, go, onSeen }: { user: User; go: (path: string) => void; onSeen: () => void }) {
   const [items, setItems] = useState<MyBooking[] | null>(null);
+  const [venues, setVenues] = useState<Venue[]>([]);
+  const [venue, setVenue] = useState('');
   const [error, setError] = useState('');
   // Отмены администратором, которых клиент ещё не видел: показываем один раз и отмечаем просмотренными.
   const [news, setNews] = useState<MyBooking[]>([]);
   const load = useCallback(() => api<MyBooking[]>('GET', '/me/bookings').then(setItems).catch((e) => setError(e.message)), []);
   useEffect(() => {
+    void api<Venue[]>('GET', '/me/venues').then((v) => { setVenues(v); setVenue((s) => s || v[0]?.slug || ''); }).catch(() => undefined);
     void api<MyBooking[]>('GET', '/me/bookings')
       .then(async (list) => {
         setItems(list);
@@ -156,50 +197,77 @@ export function MyBookings({ go, onSeen }: { go: (path: string) => void; onSeen:
     }
     void load();
   };
+  const openVenue = (slug: string) => {
+    if (!venues.some((v) => v.slug === slug)) return go(`/c/${slug}`);
+    setVenue(slug);
+    document.getElementById('venues')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
-  if (!items) return <div className="card">{error || 'Загрузка…'}</div>;
+  if (!items) return <div className="panel">{error || 'Загрузка…'}</div>;
   const upcoming = items.filter((b) => b.status === 'active' && !b.isPast).reverse();
   const rest = items.filter((b) => b.status !== 'active' || b.isPast);
+  const mine = new Set(upcoming.map((b) => `${b.slug} ${b.date} ${b.time}`));
 
-  const row = (b: MyBooking) => (
-    <tr key={b.id} className={b.status === 'cancelled' || b.isPast ? 'dim' : ''}>
-      <td><b>{formatDate(b.date)}</b>, {b.time}–{endTime(b.time, b.durationMinutes)}</td>
-      <td>
-        <button className="link" onClick={() => go(`/c/${b.slug}`)}>{b.resourceName}</button>
-        {b.organizationName !== b.resourceName && <span className="muted"> · {b.organizationName}</span>}
-      </td>
-      <td>{b.status === 'cancelled' ? (b.cancelledBy === 'admin' ? 'Отменена администратором' : 'Отменена вами') : b.isPast ? 'Прошла' : b.createdBy === 'admin' ? 'Активна · записал администратор' : 'Активна'}</td>
-      <td className="right">
+  const ticket = (b: MyBooking) => (
+    <div key={b.id} className={`ticket ${b.status === 'cancelled' || b.isPast ? 'dim' : ''}`}>
+      <div className="datetile"><b>{dayNumber(b.date)}</b><span>{monthShort(b.date)}</span><span className="muted">{WEEKDAYS_SHORT[weekdayOf(b.date)]}</span></div>
+      <div className="grow">
+        <div className="when">{b.time}–{endTime(b.time, b.durationMinutes)}</div>
+        <button className="link" onClick={() => openVenue(b.slug)}>{b.resourceName}</button>
+        {b.organizationName !== b.resourceName && <span className="muted">, {b.organizationName}</span>}
+        <div className="muted small">{statusOf(b)}</div>
+      </div>
+      <div className="right">
         {b.canCancel ? <button className="danger" onClick={() => void cancel(b)}>Отменить</button> : b.status === 'active' && !b.isPast ? <span className="muted small">срок отмены истёк</span> : null}
-      </td>
-    </tr>
+      </div>
+    </div>
   );
 
   return (
-    <div className="card">
-      <h1>Мои записи</h1>
+    <>
+      <div className="pagehead">
+        <h1>Мои записи</h1>
+        <p className="muted">{user.firstName}, здесь все ваши записи и площадки, куда можно записаться.</p>
+      </div>
       {news.length > 0 && (
-        <div className="notice" data-testid="cancel-notice">
+        <div className="banner warn" data-testid="cancel-notice">
           <b>{news.length === 1 ? 'Администратор отменил вашу запись:' : 'Администратор отменил ваши записи:'}</b>
           {news.map((b) => (
-            <div key={b.id}>{formatDate(b.date)}, {b.time} — {b.resourceName}. <button className="link" onClick={() => go(`/c/${b.slug}`)}>Выбрать другое время</button></div>
+            <div key={b.id}>{formatDate(b.date)}, {b.time} — {b.resourceName}. <button className="link" onClick={() => openVenue(b.slug)}>Выбрать другое время</button></div>
           ))}
         </div>
       )}
-      {error && <p className="error">{error}</p>}
-      {items.length === 0 && <p className="muted">Записей пока нет. Откройте ссылку, которую вам прислал администратор, и выберите время.</p>}
-      {upcoming.length > 0 && (
-        <>
-          <h2>Предстоящие</h2>
-          <table data-testid="upcoming"><tbody>{upcoming.map(row)}</tbody></table>
-        </>
-      )}
+      {error && <div className="banner fail"><p className="error">{error}</p></div>}
+
+      <section className="panel">
+        <h2>Предстоящие</h2>
+        {upcoming.length === 0 && <p className="muted">{items.length === 0 ? 'Записей пока нет. Откройте ссылку площадки и выберите время.' : 'Предстоящих записей нет. Выберите время в календаре ниже.'}</p>}
+        {upcoming.length > 0 && <div className="tickets" data-testid="upcoming">{upcoming.map(ticket)}</div>}
+      </section>
+
+      <section className="panel" id="venues" data-testid="venues">
+        <h2>Записаться</h2>
+        {venues.length === 0 && <p className="muted">Здесь появятся календари площадок, чью ссылку вы открывали. Попросите ссылку у администратора площадки.</p>}
+        {venues.length > 1 && (
+          <div className="venuetabs">
+            {venues.map((v) => (
+              <button key={v.slug} className={`venuetab ${v.slug === venue ? 'active' : ''}`} onClick={() => setVenue(v.slug)}>
+                <span className="avatar">{initials(v.name)}</span>
+                <span><b>{v.name}</b>{v.organizationName !== v.name && <span className="muted small">{v.organizationName}</span>}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {venues.length === 1 && <p className="venueone"><span className="avatar">{initials(venues[0].name)}</span><b>{venues[0].name}</b>{venues[0].organizationName !== venues[0].name && <span className="muted">{venues[0].organizationName}</span>}</p>}
+        {venue && <VenueCalendar key={venue} slug={venue} user={user} mine={mine} go={go} onBooked={() => void load()} />}
+      </section>
+
       {rest.length > 0 && (
-        <>
+        <section className="panel">
           <h2>Прошедшие и отменённые</h2>
-          <table><tbody>{rest.map(row)}</tbody></table>
-        </>
+          <div className="tickets">{rest.map(ticket)}</div>
+        </section>
       )}
-    </div>
+    </>
   );
 }

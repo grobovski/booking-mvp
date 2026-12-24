@@ -243,6 +243,21 @@ describe('кабинет клиента и отмена', () => {
     expect(s.bookings.forClient(a.id).map((b) => b.organizationName).sort()).toEqual(['Йога', 'Студия']);
   });
 
+  test('в кабинете клиента — только площадки, чью ссылку он открывал или где у него есть запись', () => {
+    const { s, res, login, loginAdmin } = setup();
+    const other = loginAdmin('+79000000072');
+    const org2 = s.organizations.create(other.id, 'Йога', 'x');
+    s.organizations.update(org2, s.organizations.resources(org2.id)[0].id, {});
+    const res2 = s.organizations.resources(org2.id)[0];
+    const a = login('+79000000071');
+    expect(s.bookings.venuesFor(a.id)).toEqual([]);
+    s.bookings.rememberVenue(a.id, res().id);
+    s.bookings.rememberVenue(a.id, res().id);
+    expect(s.bookings.venuesFor(a.id).map((v) => v.name)).toEqual(['Студия']);
+    s.bookings.book(res2, a.id, '2026-12-24', '12:00');
+    expect(s.bookings.venuesFor(a.id).map((v) => v.organizationName)).toEqual(['Йога', 'Студия']);
+  });
+
   test('после отмены место снова доступно, а клиент может записаться заново', () => {
     const { s, res, login } = setup();
     const a = login('+79000000041');

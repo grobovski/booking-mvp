@@ -100,6 +100,12 @@ export class MeController extends Base {
     return this.s.bookings.forClient(this.user(authorization, 'client').id);
   }
 
+  /** Площадки, на которые клиент может записаться из кабинета. */
+  @Get('venues')
+  venues(@Headers('authorization') authorization?: string) {
+    return this.s.bookings.venuesFor(this.user(authorization, 'client').id);
+  }
+
   /** Клиент открыл кабинет и увидел отмены, сделанные администратором. */
   @Post('bookings/seen')
   @HttpCode(200)
@@ -207,8 +213,11 @@ export class HealthController extends Base {
 @Controller('api/public')
 export class PublicController extends Base {
   @Get('resources/:slug')
-  calendar(@Param('slug') slug: string) {
+  calendar(@Param('slug') slug: string, @Headers('authorization') authorization?: string) {
     const resource = this.bySlug(slug);
+    // Вошедшему клиенту площадка запоминается и появляется в его кабинете.
+    const viewer = this.s.auth.byToken(bearer(authorization));
+    if (viewer?.role === 'client') this.s.bookings.rememberVenue(viewer.id, resource.id);
     const organization = this.s.organizations.byId(resource.organizationId);
     return {
       name: resource.name,
