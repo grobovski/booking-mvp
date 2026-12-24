@@ -100,10 +100,10 @@ export class MeController extends Base {
     return this.s.bookings.forClient(this.user(authorization, 'client').id);
   }
 
-  /** Площадки, на которые клиент может записаться из кабинета. */
+  /** Площадки для записи из кабинета: все открытые, сначала те, где клиент уже бывал. */
   @Get('venues')
   venues(@Headers('authorization') authorization?: string) {
-    return this.s.bookings.venuesFor(this.user(authorization, 'client').id);
+    return this.s.bookings.catalog(this.user(authorization, 'client').id);
   }
 
   /** Клиент открыл кабинет и увидел отмены, сделанные администратором. */
@@ -212,12 +212,15 @@ export class HealthController extends Base {
 
 @Controller('api/public')
 export class PublicController extends Base {
+  /** Каталог площадок на главной странице: виден без входа. */
+  @Get('resources')
+  catalog() {
+    return this.s.bookings.catalog();
+  }
+
   @Get('resources/:slug')
-  calendar(@Param('slug') slug: string, @Headers('authorization') authorization?: string) {
+  calendar(@Param('slug') slug: string) {
     const resource = this.bySlug(slug);
-    // Вошедшему клиенту площадка запоминается и появляется в его кабинете.
-    const viewer = this.s.auth.byToken(bearer(authorization));
-    if (viewer?.role === 'client') this.s.bookings.rememberVenue(viewer.id, resource.id);
     const organization = this.s.organizations.byId(resource.organizationId);
     return {
       name: resource.name,

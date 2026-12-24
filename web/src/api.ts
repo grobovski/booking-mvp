@@ -59,7 +59,7 @@ export interface Resource {
 export interface Overview { organization: { id: number; name: string; timezone: string; webhookUrl: string; webhookSecret: string }; resources: Resource[]; mockWebhook: boolean }
 export interface Calendar { name: string; organizationName: string; slug: string; format: 'individual' | 'group'; capacity: number | null; showSpots: boolean; slotMinutes: number; timezone: string; days: Day[] }
 export interface MyBooking { id: number; date: string; time: string; status: 'active' | 'cancelled'; cancelledBy: string | null; resourceName: string; organizationName: string; slug: string; timezone: string; durationMinutes: number; canCancel: boolean; isPast: boolean; unseenCancellation: boolean; createdBy: 'client' | 'admin' }
-export interface Venue { slug: string; name: string; organizationName: string }
+export interface Venue { slug: string; name: string; organizationName: string; format: 'individual' | 'group'; capacity: number | null; timezone: string; freeSlots: number; next: { date: string; time: string } | null; mine: boolean }
 export interface AdminBooking { id: number; date: string; time: string; status: 'active' | 'cancelled'; cancelledBy: string | null; createdBy: 'client' | 'admin'; firstName: string; lastName: string; phone: string; isPast: boolean }
 export interface Delivery { id: number; event: string; url: string; status: 'pending' | 'delivered' | 'failed'; attempts: number; responseCode: number | null; lastError: string | null; createdAt: string; deliveredAt: string | null; payload: string }
 export interface InboxItem { id: number; receivedAt: string; deliveryId: string | null; event: string | null; signatureOk: boolean; payload: string }

@@ -227,7 +227,7 @@ export function MyBookings({ user, go, onSeen }: { user: User; go: (path: string
     <>
       <div className="pagehead">
         <h1>Мои записи</h1>
-        <p className="muted">{user.firstName}, здесь все ваши записи и площадки, куда можно записаться.</p>
+        <p className="muted">{user.firstName}, здесь ваши записи и календари всех площадок, куда можно записаться.</p>
       </div>
       {news.length > 0 && (
         <div className="banner warn" data-testid="cancel-notice">
@@ -241,13 +241,13 @@ export function MyBookings({ user, go, onSeen }: { user: User; go: (path: string
 
       <section className="panel">
         <h2>Предстоящие</h2>
-        {upcoming.length === 0 && <p className="muted">{items.length === 0 ? 'Записей пока нет. Откройте ссылку площадки и выберите время.' : 'Предстоящих записей нет. Выберите время в календаре ниже.'}</p>}
+        {upcoming.length === 0 && <p className="muted">{items.length === 0 ? 'Записей пока нет. Выберите площадку и время в календаре ниже.' : 'Предстоящих записей нет. Выберите время в календаре ниже.'}</p>}
         {upcoming.length > 0 && <div className="tickets" data-testid="upcoming">{upcoming.map(ticket)}</div>}
       </section>
 
       <section className="panel" id="venues" data-testid="venues">
         <h2>Записаться</h2>
-        {venues.length === 0 && <p className="muted">Здесь появятся календари площадок, чью ссылку вы открывали. Попросите ссылку у администратора площадки.</p>}
+        {venues.length === 0 && <p className="muted">Площадок, открытых для записи, пока нет.</p>}
         {venues.length > 1 && (
           <div className="venuetabs">
             {venues.map((v) => (

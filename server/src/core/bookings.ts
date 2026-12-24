@@ -179,24 +179,33 @@ export class Bookings {
     });
   }
 
-  /** Клиент открыл ссылку площадки: запоминаем её, чтобы показать календарь в его кабинете. */
-  rememberVenue(clientId: number, resourceId: number): void {
-    this.db.prepare(`insert or ignore into client_venue (client_id, resource_id, added_at) values (?, ?, ?)`).run(clientId, resourceId, this.clock().toISOString());
-  }
-
   /**
-   * Площадки клиента: те, чью ссылку он открывал, и те, где у него есть записи (в том числе сделанные администратором).
-   * Общего каталога нет: чужие площадки без ссылки клиент не видит.
+   * Каталог: все площадки, открытые для записи, с ближайшим свободным временем.
+   * Для вошедшего клиента сначала идут площадки, где у него уже были записи.
    */
-  venuesFor(clientId: number): { slug: string; name: string; organizationName: string }[] {
-    return this.db
+  catalog(clientId?: number): { slug: string; name: string; organizationName: string; format: string; capacity: number | null; timezone: string; freeSlots: number; next: { date: string; time: string } | null; mine: boolean }[] {
+    const rows = this.db
       .prepare(
-        `select r.slug, r.name, o.name as organizationName
-         from resource r join organization o on o.id = r.organization_id
-         where r.is_active = 1 and (r.id in (select resource_id from client_venue where client_id = ?) or r.id in (select resource_id from booking where client_id = ?))
-         order by (select max(b.created_at) from booking b where b.resource_id = r.id and b.client_id = ?) desc, r.name`,
+        `select r.id, o.name as organizationName, exists(select 1 from booking b where b.resource_id = r.id and b.client_id = ?) as mine
+         from resource r join organization o on o.id = r.organization_id where r.is_active = 1 order by mine desc, r.name, r.id limit 200`,
       )
-      .all(clientId, clientId, clientId) as { slug: string; name: string; organizationName: string }[];
+      .all(clientId ?? 0) as { id: number; organizationName: string; mine: number }[];
+    return rows.map((row) => {
+      const resource = this.organizations.resource(row.id)!;
+      const days = this.days(resource);
+      const day = days.find((d) => d.slots.some((x) => x.free > 0));
+      return {
+        slug: resource.slug,
+        name: resource.name,
+        organizationName: row.organizationName,
+        format: resource.format,
+        capacity: resource.showSpots ? resource.capacity : null,
+        timezone: resource.timezone,
+        freeSlots: days.reduce((n, d) => n + d.slots.filter((x) => x.free > 0).length, 0),
+        next: day ? { date: day.date, time: day.slots.find((x) => x.free > 0)!.time } : null,
+        mine: !!row.mine,
+      };
+    });
   }
 
   /** Сколько отмен администратором клиент ещё не видел: по этому числу интерфейс показывает уведомление. */

@@ -68,12 +68,20 @@ pre { margin: 0; background: #14201c; color: #dbe7e2; padding: 12px 14px; border
 .tag { display: inline-flex; align-items: center; gap: 6px; background: #eef1ee; border-radius: 99px; padding: 4px 12px; font-size: 13.5px; }
 
 /* Главная */
-.home { display: grid; gap: 28px; padding-top: 24px; }
+.home { display: grid; gap: 22px; padding-top: 20px; }
 .hero { max-width: 640px; display: grid; gap: 12px; }
-.hero h1 { font-size: clamp(30px, 5vw, 44px); line-height: 1.08; letter-spacing: -.03em; }
+.hero h1 { font-size: clamp(28px, 4.6vw, 40px); line-height: 1.08; letter-spacing: -.03em; }
 .hero p { font-size: 17px; color: var(--muted); max-width: 54ch; }
 .paths { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px; }
 .paths .panel button { justify-self: start; }
+
+.catalog { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.venuecardlink { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 14px; text-align: left; padding: 16px; border-radius: 14px; border-color: var(--line); box-shadow: var(--shadow); font-weight: 400; }
+.venuecardlink:hover:not(:disabled) { border-color: var(--brand); background: var(--surface); }
+.venuecardlink .grow { display: grid; gap: 2px; } .venuecardlink b { font-size: 16.5px; font-weight: 650; }
+.venuecardlink .next { font-size: 13px; color: var(--ok); font-weight: 550; margin-top: 4px; } .venuecardlink .next.none { color: var(--muted); }
+.venuecardlink .cta { flex: 0 0 100%; border-top: 1px solid var(--line); padding-top: 11px; color: var(--brand); font-weight: 650; font-size: 14px; }
+.adminlink { border-top: 1px solid var(--line); padding-top: 16px; }
 
 /* Календарь площадки */
 .venue { display: grid; gap: 14px; }

@@ -96,13 +96,6 @@ create table if not exists booking (
 create unique index if not exists booking_active_client on booking (resource_id, slot_date, slot_time, client_id) where status = 'active';
 create index if not exists booking_slot on booking (resource_id, slot_date, slot_time, status);
 create index if not exists booking_client on booking (client_id, slot_date);
--- Площадки клиента: те, чью ссылку он открывал. В кабинете по ним показываются календари для записи.
-create table if not exists client_venue (
-  client_id integer not null references user(id),
-  resource_id integer not null references resource(id),
-  added_at text not null,
-  primary key (client_id, resource_id)
-);
 create table if not exists webhook_delivery (
   id integer primary key,
   organization_id integer not null references organization(id),

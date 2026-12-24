@@ -243,19 +243,22 @@ describe('кабинет клиента и отмена', () => {
     expect(s.bookings.forClient(a.id).map((b) => b.organizationName).sort()).toEqual(['Йога', 'Студия']);
   });
 
-  test('в кабинете клиента — только площадки, чью ссылку он открывал или где у него есть запись', () => {
+  test('каталог показывает все открытые площадки, черновики скрыты, свои площадки клиента идут первыми', () => {
     const { s, res, login, loginAdmin } = setup();
     const other = loginAdmin('+79000000072');
     const org2 = s.organizations.create(other.id, 'Йога', 'x');
-    s.organizations.update(org2, s.organizations.resources(org2.id)[0].id, {});
+    const draft = s.organizations.resources(org2.id)[0];
+    expect(s.bookings.catalog().map((v) => v.name)).toEqual(['Студия']);
+    s.organizations.update(org2, draft.id, {});
     const res2 = s.organizations.resources(org2.id)[0];
+    const all = s.bookings.catalog();
+    expect(all.map((v) => v.organizationName)).toEqual(['Йога', 'Студия']);
+    expect(all[0].next).not.toBeNull();
+    expect(all[0].freeSlots).toBeGreaterThan(0);
     const a = login('+79000000071');
-    expect(s.bookings.venuesFor(a.id)).toEqual([]);
-    s.bookings.rememberVenue(a.id, res().id);
-    s.bookings.rememberVenue(a.id, res().id);
-    expect(s.bookings.venuesFor(a.id).map((v) => v.name)).toEqual(['Студия']);
-    s.bookings.book(res2, a.id, '2026-12-24', '12:00');
-    expect(s.bookings.venuesFor(a.id).map((v) => v.organizationName)).toEqual(['Йога', 'Студия']);
+    s.bookings.book(res(), a.id, '2026-12-24', '12:00');
+    expect(s.bookings.catalog(a.id).map((v) => [v.organizationName, v.mine])).toEqual([['Студия', true], ['Йога', false]]);
+    expect(res2.slug).toBe(all[0].slug);
   });
 
   test('после отмены место снова доступно, а клиент может записаться заново', () => {
